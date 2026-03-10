@@ -1,0 +1,13 @@
+build/
+vcpkg/
+.vscode/
+result.txt
+*.so
+*.o
+*.a
+.DS_Store
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CMakePresets.json
+Makefile
