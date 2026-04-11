@@ -1,62 +1,121 @@
-# Joke Translator Service v1.1
+# Joke Translator Service
 
-**Joke Translator Service** — это высокопроизводительный микросервис на C++, предназначенный для автоматического получения IT-юмора через **JokeAPI** и его мгновенного перевода на любой язык мира с использованием **MyMemory API**.
-
-## Основные возможности
-*   **Modular Architecture:** Четкое разделение на бизнес-логику (`JokeClient`, `Translator`) и инфраструктурный слой.
-*   **Production Logging:** Использование `spdlog` с поддержкой уровней логирования и разделением потоков (`stdout` для данных, `stderr` для системных логов).
-*   **Zero-Dependency Start:** Полная контейнеризация. Приложение готово к работе сразу после загрузки образа.
-*   **Modern Build System:** Использование CMake Presets и менеджера пакетов vcpkg.
+Современный микросервис на **C++20**, предназначенный для получения случайных программных шуток через внешнее REST API с последующим автоматическим переводом на выбранный язык.  
+Проект демонстрирует применение современных инженерных практик: **Dependency Inversion Principle (DIP)**, манифестное управление зависимостями через **vcpkg**, контейнеризацию и покрытие бизнес-логики unit-тестами.
 
 ---
 
-## Технологический стек
-*   **Core:** C++17 (ISO Standard)
-*   **Networking:** [CPR](https://github.com/libcpr/cpr) (C++ Requests)
-*   **Serialization:** [nlohmann/json](https://github.com/nlohmann/json)
-*   **Logging:** [spdlog](https://github.com/gabime/spdlog)
-*   **DevOps:** Docker (Multi-stage build), vcpkg, CMake 3.19
+## Технологический стек и библиотеки
+
+| Библиотека | Назначение | Ключевые возможности |
+|---|---|---|
+| **CPR** | HTTP-клиент | `cpr::Get`, `cpr::Parameters`, `cpr::Timeout` |
+| **nlohmann/json** | Парсинг JSON | `json::parse`, `data.at().get<std::string>()` |
+| **spdlog** | Логирование | `spdlog::info`, `spdlog::warn`, `stderr_color_sink` |
+| **Google Test** | Unit-тестирование | `TEST()`, `EXPECT_NO_THROW()`, `gtest_main` |
 
 ---
 
-## Таблица конфигурации приложения
+## Архитектура и структура проекта
 
-Приложение настраивается исключительно через переменные окружения.
+### Описание компонентов
 
-| Переменная    | Описание                                           | Допустимые значения                          | По умолчанию |
-| ------------- | -------------------------------------------------- | -------------------------------------------- | ------------ |
-| `TARGET_LANG` | Целевой язык для перевода шутки (ISO 639-1)        | `ru`, `en`, `de`, `fr`, `ja`, `it`           | `ru`         |
-| `LOG_LEVEL`   | Уровень детализации системных логов в `stderr`     | `info`, `warn`, `error`, `critical`, `off`   | `info`       |
+- **IJokeProvider.hpp** — интерфейс (абстрактный класс), определяющий контракт для получения шуток
+- **JokeClient** — сетевая реализация провайдера, взаимодействующая с внешним Joke API
+- **LocalJokeProvider** — локальная mock-реализация для офлайн-режима и тестирования
+- **Translator** — модуль взаимодействия с API перевода, включающий JSON parsing и graceful fallback
+- **JokeService** — основной orchestrator-сервис, использующий Dependency Injection для связи источника шуток и переводчика
+- **LogUtils.hpp** — header-only утилита для конфигурации вывода логов в `stderr`
+
+### Файлы сборки и инфраструктуры
+
+- **vcpkg.json** — манифест зависимостей с автоматической установкой нужных библиотек
+- **CMakeLists.txt** — сценарий сборки, разделяющий проект на библиотеку логики (`joke_logic`) и исполняемые файлы
+- **CMakePresets.json** — конфигурация путей к `vcpkg`, стандарту C++20 и режимам сборки
+- **Dockerfile** — multi-stage сборка на базе Ubuntu 24.04, оптимизированная под минимальный runtime image
+- **docker-compose.yml** — быстрый orchestration-сценарий запуска через Docker Compose
 
 ---
 
-## Быстрый запуск (Docker)
-Вы можете запустить сервис одной командой, передав настройки через переменные окружения:
-```bash
-docker run --rm \
-  -e TARGET_LANG=ru \
-  -e LOG_LEVEL=info \
-  genghiam/joke-service:v1.1 > result.txt
+## Конфигурация (Environment Variables)
 
-```
+| Переменная | Назначение | Значение по умолчанию |
+|---|---|---|
+| `TARGET_LANG` | Целевой язык перевода (`ru`, `en`, `de`) | `ru` |
+| `USE_LOCAL` | Использовать локальные встроенные шутки (`1`) или REST API (`0`) | `0` |
+| `LOG_LEVEL` | Уровень детализации логирования (`debug`, `info`, `warn`, `error`) | `info` |
 
-## Запуск через cmake из проекта (требуется vcpkg, путь указан в CMakePresets.json)
+---
+
+## Инструкции по запуску
+
+### Ручной запуск (Modern CMake)
+
+Требуется установленный **vcpkg** и заданная переменная окружения `VCPKG_ROOT`.
+
 ```bash
 cmake --preset default
 cmake --build build
-TARGET_LANG=ru \
-    LOG_LEVEL=info \
-    build/translator_app > result.txt
-
+TARGET_LANG=ru USE_LOCAL=0 LOG_LEVEL=debug build/translator_app > result.txt
 ```
 
-## Запуск через cmake из любого места, предварительно скопировав исполняемый файл в /usr/local/bin
+### Запуск через Docker Compose
+
 ```bash
-# Внутри проекта 
-cmake --preset default
-sudo cmake --build build --target install
-# Из любой директории
-TARGET_LANG=ru LOG_LEVEL=info translator_app > result.txt
-
+docker compose up --build
 ```
 
+---
+
+## Управление выводом и логами
+
+Проект разделяет потоки вывода:
+
+- **stderr** — системные логи и диагностическая информация
+- **stdout** — только итоговый текст шутки
+
+```bash
+./build/translator_app > result.txt
+./build/translator_app >> history.txt
+```
+
+---
+
+## Тестирование (Unit Tests)
+
+Для проверки стабильности и бизнес-логики используется **Google Test**.
+
+```bash
+cd build
+ctest --output-on-failure
+```
+
+---
+
+## Используемые протоколы и внешние API
+
+### JokeAPI
+- **Endpoint:** `https://v2.jokeapi.dev/joke/Programming?format=txt`
+- **Протокол:** HTTP GET
+- **Формат:** JSON
+
+### MyMemory Translation API
+- **Endpoint:** `https://api.mymemory.translated.net/get?q=test+text&langpair=en%7Cru`
+- **Протокол:** HTTP GET
+- **Формат:** JSON
+- **Параметры:** `q`, `langpair`
+
+---
+
+## Ключевые инженерные практики
+
+- **Rule of Zero** — безопасное управление ресурсами через `std::unique_ptr`
+- **Dependency Inversion Principle (DIP)** — слабая связанность между модулями
+- **Graceful Degradation** — при недоступности сервиса перевода возвращается оригинальный текст
+- **Testability-first design** — архитектура, ориентированная на unit-тестирование
+
+---
+
+## Практическая ценность проекта
+
+Проект представляет собой готовый архитектурный шаблон для построения **C++ микросервисов** с REST API integration, JSON processing, containerized deployment и unit testing.
