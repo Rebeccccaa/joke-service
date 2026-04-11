@@ -1,42 +1,41 @@
-# --- ЭТАП 1: СБОРКА (Builder) ---
+# --- ЭТАП 1: СБОРКА ---
 FROM ubuntu:24.04 AS builder
 
-# 1. Устанавливаем системные инструменты для сборки
 RUN apt-get update && apt-get install -y \
     build-essential cmake git curl zip unzip tar pkg-config ca-certificates libssl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# 2. Скачиваем и подготавливаем vcpkg
+# Установка vcpkg (исправил URL)
 WORKDIR /opt
 RUN git clone --depth 1 https://github.com/microsoft/vcpkg.git && \
     ./vcpkg/bootstrap-vcpkg.sh
 
-# 3. Ставим тяжелые библиотеки (этот слой закешируется и не будет пересобираться зря)
-RUN /opt/vcpkg/vcpkg install cpr nlohmann-json spdlog
+ENV VCPKG_ROOT=/opt/vcpkg
 
-# 4. Копируем наш модульный проект (include, src, CMakeLists.txt)
 WORKDIR /app
+# Копируем всё содержимое проекта
 COPY . .
 
-# 5. Конфигурируем и устанавливаем приложение в систему (/usr/local/bin)
-RUN mkdir build && cd build && \
-    cmake .. -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake && \
-    make install
+# Собираем
+# Мы явно указываем путь к тулчейну, чтобы пресет не "ругался" на окружение
+RUN cmake --preset default -DCMAKE_TOOLCHAIN_FILE=/opt/vcpkg/scripts/buildsystems/vcpkg.cmake && \
+    cmake --build build -j$(nproc)
 
-# --- ЭТАП 2: ЗАПУСК (Runtime) ---
+# --- ЭТАП 2: ЗАПУСК ---
 FROM ubuntu:24.04
-
-# 6. Ставим сертификаты (чтобы работал HTTPS в запросах)
 RUN apt-get update && apt-get install -y ca-certificates && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-# 7. Забираем готовый бинарник из стандартной системной папки
-COPY --from=builder /usr/local/bin/translator_app /usr/local/bin/
+# Забираем бинарник
+COPY --from=builder /app/build/translator_app .
 
-# 8. Забираем динамические библиотеки и обновляем кэш линковщика
-COPY --from=builder /opt/vcpkg/installed/x64-linux/lib/*.so* /usr/local/lib/
+# Забираем библиотеки, собранные vcpkg
+COPY --from=builder /app/build/vcpkg_installed/x64-linux/lib/*.so* /usr/local/lib/
 RUN ldconfig
 
-# 9. Запускаем по имени (теперь программа доступна глобально в контейнере)
-CMD ["translator_app"]
+ENV TARGET_LANG=ru
+ENV LOG_LEVEL=info
+ENV USE_LOCAL=0
+
+ENTRYPOINT ["./translator_app"]

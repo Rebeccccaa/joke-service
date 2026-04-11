@@ -1,0 +1,11 @@
+services:
+  joke-service:
+    build: .
+    container_name: joke_translator_service
+    environment:
+      - TARGET_LANG=ru
+      - LOG_LEVEL=debug
+      - USE_LOCAL=0 # 1 для локальных шуток, 0 для интернета
+    # Эти флаги нужны, чтобы spdlog мог рисовать цвета в консоли
+    tty: true
+    stdin_open: true

@@ -3,15 +3,15 @@
 #include <cpr/cpr.h>
 
 #include <string>
-#include <utility>  // Для std::move
+#include <utility>  // std::move
 
-class JokeClient {
+#include "IJokeProvider.hpp"
+
+class JokeClient : public IJokeProvider {
  public:
-  // Конструктор: инициализируем URL и таймаут
   explicit JokeClient(std::string url, cpr::Timeout timeout);
 
-  // Метод, который вернет готовую строку с шуткой
-  std::string fetchJoke() const;
+  std::string fetchJoke() const override;
 
  private:
   std::string url_;

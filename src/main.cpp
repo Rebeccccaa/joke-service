@@ -4,31 +4,47 @@
 
 #include "Config.hpp"
 #include "JokeClient.hpp"
-#include "LoggerConfig.hpp"
+#include "JokeService.hpp"
+#include "LocalJokeProvider.hpp"
+#include "LogUtils.hpp"
 #include "Translator.hpp"
 
 int main() {
-  // 1. Инициализация инфраструктуры
+  // инициализация инфраструктуры (логирование)
   logger::Initialize(Config::GetLogLevel());
 
-  // 2. Инициализация клиентов (все настройки берем из Config)
-  JokeClient joke_client(Config::kJokeApiUrl, Config::kDefaultTimeout);
-  Translator translator(Config::kTranslateApiUrl, Config::kDefaultTimeout);
+  // инициализация клиентов (все настройки берем из Config)
+  // ВАРИАНТ А: Работаем через интернет (JokeAPI)
+  // auto provider = std::make_shared<JokeClient>(Config::kJokeApiUrl, Config::kDefaultTimeout);
+
+  // ВАРИАНТ Б: Работаем локально (без интернета)
+  // auto provider = std::make_shared<LocalJokeProvider>();
+
+  // используем интерфейс для того, чтобы JokeService мог принимать любого его наследника в качестве параметра, будь то
+  // онлайн ресурс или же локально вшитый текст
+  std::unique_ptr<IJokeProvider> provider;
+
+  // в зависимости от значения переменной окружения (локально ли мы работаем с начальным текстом или же берем его с
+  // ресурса), инициализируем (присваиваем) указатель с помощью make_shared
+  if (Config::IsLocalMode()) {
+    spdlog::info("Starting in LOCAL mode (offline jokes)");
+    provider = std::make_unique<LocalJokeProvider>();
+  } else {
+    spdlog::info("Starting in ONLINE mode (JokeAPI)");
+    provider = std::make_unique<JokeClient>(Config::kJokeApiUrl, Config::kDefaultTimeout);
+  }
+
+  // подключаем сервис перевода
+  auto translator = std::make_unique<Translator>(Config::kTranslateApiUrl, Config::kDefaultTimeout);
+
+  // создаем объект, который будет служить сердцем проекта
+  JokeService service(std::move(provider), std::move(translator));
 
   try {
-    spdlog::info("Application started");
-
-    std::string joke = joke_client.fetchJoke();
-    std::cout << "--- ORIGINAL ---\n" << joke << "\n----------------\n\n";
-
-    std::string lang = Config::GetTargetLanguage();
-    std::string translated = translator.translateText(joke, lang);
-
-    std::cout << "--- TRANSLATED (" << lang << ") ---\n" << translated << "\n-------------------\n\n";
-
-    spdlog::info("Application finished successfully");
+    // запускаем процесс получения шутки его перевода и вывод
+    service.runOnce();
   } catch (const std::exception& e) {
-    spdlog::error("Fatal error: {}", e.what());
+    spdlog::critical("Application failed: {}", e.what());
     return 1;
   }
 

@@ -1,0 +1,9 @@
+{
+    "name": "joke-translator-app",
+    "version-string": "1.2.0",
+    "dependencies": [
+        "cpr",
+        "nlohmann-json",
+        "spdlog"
+    ]
+}
