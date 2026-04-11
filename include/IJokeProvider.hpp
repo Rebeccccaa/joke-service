@@ -4,14 +4,18 @@
 // интерфейс
 class IJokeProvider {
  public:
+  // виртуальный деструктор для корректного удаления наследников
   virtual ~IJokeProvider() = default;
 
-  // запрещаем копирование и перемещение интерфейса
+  // ядро интерфейса
+  virtual std::string fetchJoke() const = 0;
+
+ protected:
+  IJokeProvider() = default;
+
+  // запрещаем копирование и перемещение
   IJokeProvider(const IJokeProvider&) = delete;
   IJokeProvider& operator=(const IJokeProvider&) = delete;
   IJokeProvider(IJokeProvider&&) = delete;
   IJokeProvider& operator=(IJokeProvider&&) = delete;
-
-  // метод для получения текста шутки
-  virtual std::string fetchJoke() const = 0;
 };

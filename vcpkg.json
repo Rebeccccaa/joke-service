@@ -4,6 +4,7 @@
     "dependencies": [
         "cpr",
         "nlohmann-json",
-        "spdlog"
+        "spdlog",
+        "gtest"
     ]
 }

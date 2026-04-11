@@ -32,19 +32,26 @@ std::string Translator::translateText(const std::string& text, const std::string
   }
 
   try {
-    // получаем json текст с сервера
-    json data = json::parse(r.text);
+    // Парсим ответ сервера
+    auto data = json::parse(r.text);
 
-    // проверяем лежит ли готовый переведенный текст по пути data["responseData"]["translatedText"]
-    if (data.contains("responseData") && data["responseData"].contains("translatedText")) {
-      spdlog::info("Translation successful");  // Аналог: std::clog << "[INFO] Success" << std::endl;
-      // возвращаем перевод
-      return data["responseData"]["translatedText"].get<std::string>();
-    } else {
-      // Критическая ошибка не найден ["responseData"]["translatedText"] вjson инъекции
-      throw std::runtime_error("Invalid JSON structure from MyMemory API");
-    }
-  } catch (const json::exception& e) {
-    throw std::runtime_error("JSON error: " + std::string(e.what()));
+    // Извлекаем перевод. Метод .at() выбросит исключение, если путь не найден.
+    std::string translated = data.at("responseData").at("translatedText").get<std::string>();
+
+    spdlog::info("Translation successful");
+    return translated;
+
+  } catch (const json::parse_error& e) {
+    // Ошибка самого синтаксиса JSON
+    throw std::runtime_error("JSON parse error: пришел битый текст. " + std::string(e.what()));
+  } catch (const json::out_of_range& e) {
+    // Ошибка структуры
+    throw std::runtime_error("Ключи responseData или translatedText отсутствуют");
+  } catch (const std::exception& e) {
+    // любая другая непредвиденная ошибка
+    throw std::runtime_error("непредвиденная JSON std::exception ошибка: " + std::string(e.what()));
+  } catch (...) {
+    // ловит вообще всё int, char, неизвестные типы
+    throw std::runtime_error("Uнеизвестная критическая ошибка JSON, вернувшая не std::exception");
   }
 }
